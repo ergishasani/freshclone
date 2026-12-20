@@ -169,7 +169,10 @@ test('GitHub reports escape repository output and preserve README locations', as
   assert.match(annotations[0]!, /%0A/);
   const summary = githubSummary(report);
   assert.ok(!summary.includes('<script>'));
+  assert.ok(!summary.includes('last 8 KiB'));
+  assert.ok(!summary.includes('::error::raw'));
   assert.match(summary, /0\.5s/);
+  assert.match(summary, /\| install \| failed \| 0\.5s \| docs\/a,b\.md:12 \|/);
   const root = await mkdtemp(path.join(tmpdir(), 'freshclone-summary-'));
   try {
     const file = path.join(root, 'summary.md');
@@ -178,6 +181,84 @@ test('GitHub reports escape repository output and preserve README locations', as
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('GitHub summary escapes repository-controlled text', () => {
+  const report: CheckReport = {
+    ok: false,
+    image: 'node:<b>&',
+    readme: 'a|b.md',
+    steps: [{ block: 'x|y', line: 1, status: 'passed', durationMs: 1, output: 'SECRET' }],
+    durationMs: 1,
+  };
+  const summary = githubSummary(report);
+  assert.ok(!summary.includes('<b>'));
+  assert.ok(!summary.includes('| y'));
+  assert.ok(!summary.includes('SECRET'));
+  assert.ok(summary.includes('Image: node:&lt;b&gt;&amp;'));
+  assert.ok(summary.includes('| x&#124;y | passed | 0.0s | a&#124;b.md:1 |'));
+});
+
+test('GitHub summary formatting covers a passing application report, a failed step report, and an early failure report', () => {
+  const passing: CheckReport = {
+    ok: true,
+    image: 'node:24',
+    readme: 'README.md',
+    steps: [
+      { block: 'install', line: 3, status: 'passed', durationMs: 500, output: '' },
+      { block: 'start', line: 8, status: 'passed', durationMs: 1200, output: 'SECRET-token' },
+    ],
+    http: { url: 'http://127.0.0.1:3000/', status: 200, ok: true },
+    durationMs: 2000,
+  };
+  const passingSummary = githubSummary(passing);
+  assert.match(passingSummary, /## FreshClone — PASSED/);
+  assert.match(passingSummary, /Image: node:24/);
+  assert.match(passingSummary, /\| install \| passed \| 0\.5s \| README\.md:3 \|/);
+  assert.match(passingSummary, /HTTP: .*\(passed\)/);
+  assert.ok(!passingSummary.includes('SECRET-token'));
+  assert.ok(!passingSummary.includes('<details>'));
+
+  const failed: CheckReport = {
+    ok: false,
+    image: 'node:24',
+    readme: 'README.md',
+    steps: [{ block: 'start', line: 8, status: 'failed', durationMs: 100, output: 'SECRET' }],
+    durationMs: 300,
+    failureKind: 'setup',
+    error: 'step failed',
+  };
+  const failedSummary = githubSummary(failed);
+  assert.match(failedSummary, /## FreshClone — FAILED/);
+  assert.match(failedSummary, /\| start \| failed \| 0\.1s \| README\.md:8 \|/);
+  assert.ok(!failedSummary.includes('SECRET'));
+  assert.ok(!failedSummary.includes('<details>'));
+
+  const early: CheckReport = {
+    ok: false,
+    image: 'configuration unavailable',
+    readme: '',
+    steps: [],
+    durationMs: 0,
+    failureKind: 'configuration',
+    error: 'Configuration missing',
+  };
+  const earlySummary = githubSummary(early);
+  assert.match(earlySummary, /## FreshClone — FAILED/);
+  assert.ok(!earlySummary.includes('HTTP:'));
+  assert.ok(!earlySummary.includes('Step |'));
+  assert.ok(!earlySummary.includes('setup-only'));
+
+  const setupOnly: CheckReport = {
+    ok: true,
+    image: 'node:24',
+    readme: 'README.md',
+    steps: [{ block: 'install', line: 3, status: 'passed', durationMs: 100, output: '' }],
+    durationMs: 100,
+  };
+  const setupOnlySummary = githubSummary(setupOnly);
+  assert.match(setupOnlySummary, /## FreshClone — PASSED \(setup-only\)/);
+  assert.ok(!setupOnlySummary.includes('HTTP:'));
 });
 
 test('Python uses its own helper and services do not publish ports or mount host files', () => {

@@ -166,7 +166,7 @@ jobs:
       - uses: ergishasani/freshclone@v0.1.0
 ```
 
-The composite action builds FreshClone from source and runs `check` in your checked-out project. The current source Action also writes job summaries and README annotations and accepts `scenario`. The released v0.1.0 Action accepts `root` and `config` inputs for projects in a subdirectory or a differently named configuration file. It requires a Linux runner with Docker and registry access.
+The composite action builds FreshClone from source and runs `check` in your checked-out project. The current source Action also writes a job summary (pass/fail, step names with README locations, image, and HTTP result when present; setup-only checks are labeled `setup-only`) and README annotations, and accepts `scenario`. The released v0.1.0 Action accepts `root` and `config` inputs for projects in a subdirectory or a differently named configuration file. It requires a Linux runner with Docker and registry access.
 
 `@v0.1.0` selects the first versioned release. Replace it with a reviewed FreshClone commit SHA when adopting it in a workflow that needs pinned dependencies. Use `@main` only when you intend to follow ongoing development.
 
