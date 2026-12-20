@@ -17,18 +17,19 @@ const commandProperty = (value: string) =>
   commandData(value).replaceAll(':', '%3A').replaceAll(',', '%2C');
 
 export function githubSummary(report: CheckReport): string {
+  const setupOnly = report.ok && !report.http;
   const lines = [
-    `## FreshClone — ${report.ok ? 'PASSED' : 'FAILED'}`,
+    `## FreshClone — ${report.ok ? 'PASSED' : 'FAILED'}${setupOnly ? ' (setup-only)' : ''}`,
     '',
     `Image: ${markdown(report.image)}${report.scenario ? ` · Scenario: ${markdown(report.scenario)}` : ''}`,
-    '',
-    '| Step | Result | Duration | README |',
-    '| --- | --- | --- | --- |',
   ];
-  for (const step of report.steps)
-    lines.push(
-      `| ${markdown(step.block)} | ${step.status} | ${((step.durationMs ?? 0) / 1000).toFixed(1)}s | ${markdown(report.readme)}:${step.line} |`,
-    );
+  if (report.steps.length > 0) {
+    lines.push('', '| Step | Result | Duration | README |', '| --- | --- | --- | --- |');
+    for (const step of report.steps)
+      lines.push(
+        `| ${markdown(step.block)} | ${step.status} | ${((step.durationMs ?? 0) / 1000).toFixed(1)}s | ${markdown(report.readme)}:${step.line} |`,
+      );
+  }
   if (report.http)
     lines.push(
       '',
@@ -38,22 +39,6 @@ export function githubSummary(report: CheckReport): string {
     lines.push('', `${assertion.ok ? '✓' : '✗'} ${markdown(assertion.name)}`);
   if (report.error)
     lines.push('', `**${report.failureKind ?? 'failure'}:** ${markdown(report.error)}`);
-  for (const step of report.steps.filter((step) => step.status === 'failed' && step.output)) {
-    lines.push(
-      '',
-      `<details><summary>${markdown(step.block)} — last 8 KiB of output</summary>`,
-      '',
-      '<pre>' +
-        step.output
-          .slice(-8192)
-          .replaceAll('&', '&amp;')
-          .replaceAll('<', '&lt;')
-          .replaceAll('>', '&gt;') +
-        '</pre>',
-      '',
-      '</details>',
-    );
-  }
   lines.push('', `Completed in ${(report.durationMs / 1000).toFixed(1)}s`, '');
   return lines.join('\n');
 }
